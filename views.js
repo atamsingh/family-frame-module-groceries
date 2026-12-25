@@ -12,10 +12,13 @@ const css = `
   .count { color: var(--dim); font-weight: 400; margin-left: .45em; }
   h2 { font-size: .85em; font-weight: 700; color: var(--accent); break-after: avoid; overflow-wrap: anywhere; }
   .check { display: flex; gap: .55em; align-items: flex-start; min-width: 0; line-height: 1.3; }
-  .check span { overflow-wrap: anywhere; }
+  .check .name { overflow-wrap: anywhere; min-width: 0; }
+  /* The face is after the name if both fit on one line. If not it drops to a line with no height, and is cut off: the name comes first. */
+  .line { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: .4em; overflow: clip; }
+  .line .face { font-size: .84em; height: 1.5em; margin: .02em 0 -1.52em auto; }
   .check svg { color: var(--dim); }
   .check[aria-checked=true] svg { color: var(--accent); }
-  .off .check[aria-checked=true] { color: var(--dim); } .off .check[aria-checked=true] span { text-decoration: line-through; }
+  .off .check[aria-checked=true] { color: var(--dim); } .off .check[aria-checked=true] .name { text-decoration: line-through; }
   li, .whole { break-inside: avoid; }
   .problem { color: var(--danger); }
 
@@ -31,9 +34,11 @@ const css = `
   .tile .problem { padding: 0 .9em .5em; }
 
   /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more. */
-  .page { --tap: 2.2em; container-type: inline-size; padding: 0 .9em 1.2em; }
+  .page { --tap: 2.2em; container-type: inline-size; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
   @media (pointer: coarse) { .page { font-size: max(1em, 16px); --tap: max(2.2em, 44px); } }
-  .head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: .55em 0; display: grid; gap: .5em; }
+  /* The page may be glass, so nothing passes under the top: only what's below it scrolls. */
+  .head { padding: .55em .9em; display: grid; gap: .5em; }
+  .body { overflow-y: auto; overscroll-behavior: contain; padding: 0 .9em 1.2em; }
   .top { display: grid; grid-template: "back title acts" "add add add" / auto minmax(0, 1fr) auto; align-items: center; gap: .5em; }
   .top > form { grid-area: add; flex-wrap: nowrap; } .top input { flex-basis: 4em; } .acts { display: flex; gap: .5em; }
   h1 { font-size: 1.25em; line-height: 1.2; padding: 0 .3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -56,13 +61,15 @@ const css = `
   .page .groups { columns: 15em; column-gap: 1.6em; }
   .page section { padding: .35em 0 .55em; }
   .page h2 { font-size: 1em; }
-  .page li { display: flex; align-items: center; gap: .3em; border-bottom: 1px solid var(--line); }
+  .page li { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; border-bottom: 1px solid var(--line); }
   .page li form { flex: 1; padding: .5em 0; }
   .page li input { flex-basis: 100%; }
-  .chips { flex: 1 1 100%; }
+  .chips { flex: 1 1 100%; align-items: center; } .chips .face { font-size: .9em; }
   .page .check { flex: 1; padding: .25em 0; min-height: var(--tap); align-items: center; }
-  .was { flex: none; max-width: 45%; min-height: var(--tap); display: flex; align-items: center; gap: .35em; color: var(--dim); font-size: .85em; } .was span { overflow-wrap: anywhere; } .was svg { width: 1.2em; height: 1.2em; }
+  /* Under the item, so the name has the row to itself. */
+  .was { flex: 1 1 100%; padding-left: 1.5em; min-height: var(--tap); display: flex; align-items: center; gap: .35em; color: var(--dim); font-size: .85em; } .was span { overflow-wrap: anywhere; } .was svg { width: 1.2em; height: 1.2em; }
   .icon { min-width: var(--tap); min-height: var(--tap); display: grid; place-content: center; color: var(--dim); }
+  .icon > .face { font-size: .9em; }
   .icon:disabled { opacity: .3; cursor: default; }
   .got { margin-top: .6em; } .got h2 { color: var(--dim); }
   .page .none { padding: 2em 0; text-align: center; }
@@ -95,7 +102,13 @@ function make(tag, props = {}, ...children) {
   return el;
 }
 
-const check = (text, ticked, onclick) => make("button", { className: "check", role: "checkbox", "aria-checked": String(ticked), "data-key": "check", onclick }, icon(ticked ? "ticked" : "box"), make("span", {}, text));
+/** Who added an item, or null. Named, because its size depends on where it is. */
+const faceOf = (frame, by) => {
+  const face = by && frame.face?.(by);
+  if (face) face.classList.add("face");
+  return face || null;
+};
+const check = (text, ticked, onclick, face) => make("button", { className: "check", role: "checkbox", "aria-checked": String(ticked), "data-key": "check", onclick }, icon(ticked ? "ticked" : "box"), make("span", { className: "line" }, make("span", { className: "name" }, text), face));
 
 /** Swaps what's in a list, leaving a keyboard where it was. */
 function redraw(list, rows) {
@@ -118,10 +131,11 @@ export function groupsOf({ cats, items }) {
 }
 const sections = (state, row) => groupsOf(state).map((g) => make("section", { className: g.items.length < 7 ? "whole" : "" }, g.name && make("h2", {}, g.name), make("ul", {}, ...g.items.map(row))));
 
+const [SAM, MIA] = [{ name: "Sam", color: "#b4552d" }, { name: "Mia", color: "#5b5bc0" }];
 const EXAMPLE = {
-  rev: 1, problem: "", canRetry: false,
+  rev: 1, problem: "", canRetry: false, people: [],
   cats: ["Produce", "Dairy", "Bakery", "Household"].map((name, i) => ({ id: String(i), name, knows: 5 })),
-  items: [["Apples", 0], ["Spinach", 0], ["Tomatoes", 0], ["2 Milk", 1], ["Yogurt", 1], ["Bread", 2], ["Dish soap", 3], ["Light bulbs", 3]].map(([text, cat], i) => ({ id: String(i), text, cat: String(cat), done: null })),
+  items: [["Apples", 0, MIA], ["Spinach", 0, SAM], ["Tomatoes", 0, SAM], ["2 Milk", 1, SAM], ["Yogurt", 1, MIA], ["Bread", 2], ["Dish soap", 3, SAM], ["Light bulbs", 3, MIA]].map(([text, cat, by], i) => ({ id: String(i), text, cat: String(cat), by, done: null })),
 };
 
 /** The line to the server half. Shows the newest list, now and whenever something changes on any screen. */
@@ -164,7 +178,7 @@ function tile(el, frame) {
     const open = state.items.filter((i) => !i.done || going.has(i.id));
     count.textContent = open.filter((i) => !going.has(i.id)).length || "";
     redraw(list, open.length
-      ? sections({ ...state, items: open }, (i) => make("li", { "data-id": i.id }, check(i.text, going.has(i.id), () => tick(i.id, !going.has(i.id)))))
+      ? sections({ ...state, items: open }, (i) => make("li", { "data-id": i.id }, check(i.text, going.has(i.id), () => tick(i.id, !going.has(i.id)), faceOf(frame, i.by))))
       : [make("p", { className: "none" }, "Nothing to buy")]);
     fade();
   };
@@ -209,7 +223,7 @@ const nothing = () => ({ mode: "list", add: "", edit: null, got: null });
 let doing = nothing();
 
 function page(el, frame) {
-  let state = { items: [], cats: [], problem: "" };
+  let state = { items: [], cats: [], people: [], problem: "" };
   let idle;
   const title = make("h1");
   const back = make("button", { className: "btn back", "aria-label": "Back" }, icon("back"), make("span", { className: "words" }, "Back"));
@@ -217,7 +231,7 @@ function page(el, frame) {
   const problem = make("p", { className: "problem", role: "alert" });
   const note = make("div", { className: "note" });
   const add = make("input", { value: doing.add, placeholder: "Add items: milk, eggs…", maxLength: 1000, autocomplete: "off", enterKeyHint: "done", "aria-label": "Add items, with commas between" });
-  const body = make("div");
+  const body = make("div", { className: "body" });
 
   const leave = () => {
     doing = nothing();
@@ -239,6 +253,7 @@ function page(el, frame) {
     }
   };
   const go = (changes) => {
+    if (changes.mode) body.scrollTop = 0;
     doing = { ...doing, edit: null, ...changes };
     problem.textContent = "";
     draw(true);
@@ -263,21 +278,37 @@ function page(el, frame) {
       other.hidden = cat !== "new";
     };
     drawChips();
+    const whose = make("div", { className: "chips", role: "group", "aria-label": "Added by", hidden: !state.people.length });
+    const drawWhose = () => whose.replaceChildren("Added by", ...[...state.people, { id: null, name: "Nobody" }].map((p) =>
+      make("button", { className: "btn", type: "button", "aria-pressed": String(doing.edit.by === p.id), onclick: () => { doing.edit.by = p.id; drawWhose(); stir(); } }, faceOf(frame, p.id), p.name)));
+    drawWhose();
     const save = async () => {
       const { text, cat, name } = doing.edit;
       // A category that nobody touched isn't a choice.
       const category = cat === "new" ? { name } : cat && cat !== item.cat ? cat : undefined;
-      if (await act("edit", { id: item.id, text, category })) go({});
+      const by = doing.edit.by === item.by ? undefined : doing.edit.by;
+      if (await act("edit", { id: item.id, text, category, by })) go({});
     };
-    return editor(save, field("text", "Item"), chips, other,
+    return editor(save, field("text", "Item"), chips, other, whose,
       make("button", { className: "btn main" }, "Save"),
       make("button", { className: "btn", type: "button", onclick: () => go({}) }, "Cancel"),
       make("button", { className: "btn bad", type: "button", onclick: async () => { if (await act("remove", { ids: [item.id] })) go({}); } }, "Remove"));
   };
+  /** Asks again who's there. Whoever they say added this, and whatever they add next is theirs too. No answer changes nothing. */
+  const askAgain = async (i) => {
+    const who = await frame.who(true);
+    if (who && who.id !== i.by) await act("by", { id: i.id, by: who.id });
+    stir();
+  };
+  const faceButton = (i) => {
+    const face = faceOf(frame, i.by);
+    return face && make("button", { className: "icon", "aria-label": `${i.text} was added by ${i.by.name ?? state.people.find((p) => p.id === i.by)?.name}. Change`, "data-key": "by", onclick: () => askAgain(i) }, face);
+  };
   const itemRow = (i) => make("li", { "data-id": i.id }, ...(doing.edit?.id === i.id ? [itemEditor(i)] : [
     check(i.text, !!i.done, () => act("done", { id: i.id, done: !i.done })),
+    faceButton(i),
+    !i.done && make("button", { className: "icon", "aria-label": `Change ${i.text}`, "data-key": "edit", onclick: () => go({ edit: { id: i.id, text: i.text, cat: i.cat, name: "", by: i.by } }) }, icon("edit")),
     i.was && make("button", { className: "was", "aria-label": `Put back ${i.was}`, "data-key": "was", onclick: () => act("unfix", { id: i.id }) }, icon("undo"), make("span", {}, `was ${i.was}`)),
-    !i.done && make("button", { className: "icon", "aria-label": `Change ${i.text}`, "data-key": "edit", onclick: () => go({ edit: { id: i.id, text: i.text, cat: i.cat, name: "" } }) }, icon("edit")),
   ]));
 
   const catRow = (c, at) => {
@@ -354,15 +385,27 @@ function page(el, frame) {
     redraw(body, now.rows.filter(Boolean));
     if (fresh && doing.edit) body.querySelector("form input")?.focus();
   }
-  const data = connect(frame, (next) => { state = next; draw(); });
+  const data = connect(frame, (next) => {
+    const first = !body.firstChild;
+    state = next;
+    draw();
+    // Drawn again in the middle of a change, which could be far down the list.
+    if (first) body.querySelector("form")?.scrollIntoView({ block: "nearest" });
+  });
 
   add.oninput = () => { doing.add = add.value; stir(); };
   const form = make("form", {
     onsubmit: async (e) => {
       e.preventDefault();
       const text = add.value.trim();
-      if (!text) return add.focus();
-      if (!(await act("add", { text }))) return;
+      add.focus();
+      if (!text) return;
+      // Asking who it is never holds up the list. If they aren't known yet, the items get their face once they answer.
+      const go = Math.random().toString(36).slice(2);
+      const asking = Promise.resolve(frame.who?.() ?? null);
+      const who = await Promise.race([asking, new Promise((ok) => setTimeout(ok))]);
+      if (who === undefined) asking.then((they) => they && act("by", { go, by: they.id }));
+      if (!(await act("add", { text, go, by: who?.id ?? null }))) return;
       // Unless they were already writing the next one.
       if (add.value.trim() === text) add.value = doing.add = "";
       add.focus();

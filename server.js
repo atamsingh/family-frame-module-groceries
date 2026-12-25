@@ -2,6 +2,8 @@
 //
 // What's saved:
 //   item:<id>     something on the list: { text, at, done }, and after a fixed typo { was, fixedAt, joined }
+//                 Who added it is { by, go }: a person's id, and which Add it came with, since one person typed all of that.
+//                 If the typo joined another item, `joined` has the same two for the one that went.
 //   cat:<id>      a category: { name, order }
 //   known:<name>  where an item belongs: { cat, by }. This is why nothing is asked about twice. `cat` is null when the AI
 //                 couldn't tell, and `by` is "you" when a person chose.
@@ -83,8 +85,10 @@ export function respell(text, to) {
 
 export default async function start(rails) {
   const ai = rails.model("sorter");
+  /** Frames from before there was a family have no `people`. */
+  const family = async () => (await rails.people?.()) ?? [];
   const read = async () => {
-    const all = { items: [], cats: [], known: new Map(), fixes: new Map() };
+    const all = { items: [], cats: [], known: new Map(), fixes: new Map(), family: new Set((await family()).map((p) => p.id)) };
     for (const { key, value } of await rails.store.list()) {
       const [, kind, id] = /^(\w+):(.*)$/s.exec(key) ?? [];
       if (kind === "item") all.items.push({ id, ...value });
@@ -127,14 +131,17 @@ export default async function start(rails) {
     const uses = new Map();
     for (const { cat } of all.known.values()) uses.set(cat, (uses.get(cat) ?? 0) + 1);
     const waiting = unsorted(all).length;
+    // With one person, a face on every row says nothing. It's saved all the same, for when there are more.
+    const people = all.family.size > 1 ? (await family()).map(({ id, name }) => ({ id, name })) : [];
     return {
       rev: at,
       items: all.items.map((i) => {
         const k = all.known.get(nameOf(i.text));
-        const { was, fixedAt, joined, ...item } = i;
-        return { ...item, was: was && !i.done && Date.now() - fixedAt < SHOW_FIX ? was : null, cat: all.cats.some((c) => c.id === k?.cat) ? k.cat : null, sorting: sorting && !k && !i.done };
+        const { was, fixedAt, joined, go, ...item } = i;
+        return { ...item, by: people.some((p) => p.id === i.by) ? i.by : null, was: was && !i.done && Date.now() - fixedAt < SHOW_FIX ? was : null, cat: all.cats.some((c) => c.id === k?.cat) ? k.cat : null, sorting: sorting && !k && !i.done };
       }),
       cats: all.cats.map(({ id, name }) => ({ id, name, knows: uses.get(id) ?? 0 })),
+      people,
       // Only worth saying while something is waiting for it.
       problem: !waiting || sorting ? "" : ai.ready ? problem : "To sort these, choose an AI key for Groceries in Settings, under Modules.",
       canRetry: !!waiting && ai.ready && !sorting,
@@ -178,7 +185,8 @@ export default async function start(rails) {
       const text = respell(item.text, right);
       const mark = { was: item.text, fixedAt: Date.now() };
       const had = all.items.find((i) => !i.done && nameOf(i.text) === right);
-      const now = had ? { ...had, ...mark, text: same(text) !== right ? text : had.text, joined: true } : { ...item, ...mark, text };
+      const mine = { by: item.by, go: item.go };
+      const now = had ? { ...had, ...mark, ...(!all.family.has(had.by) && mine), text: same(text) !== right ? text : had.text, joined: mine } : { ...item, ...mark, text };
       if (had) await dropItems([item]);
       all.items = all.items.filter((i) => i !== had && i !== item).concat(now);
       await saveItem(now);
@@ -271,10 +279,10 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
       const { was, fixedAt, joined, ...item } = one(all.items, id, "item");
       if (!was) return;
       await saveItem(joined ? item : { ...item, text: was });
-      if (joined) await saveItem({ id: crypto.randomUUID(), text: was, at: item.at + 1, done: null });
+      if (joined) await saveItem({ id: crypto.randomUUID(), text: was, at: item.at + 1, done: null, by: joined.by, go: joined.go });
       await keep(all, nameOf(was));
     }),
-    "/add": ({ text }) => change(async (all) => {
+    "/add": ({ text, by, go }) => change(async (all) => {
       const texts = split(text).map(textOf);
       if (!texts.length) throw new Sorry("Write something first.");
       const old = all.items.filter((i) => i.done && Date.now() - i.done > KEEP_DONE);
@@ -282,6 +290,7 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
       let items = all.items.filter((i) => !old.includes(i));
       if (items.length + texts.length > MOST_ITEMS) throw new Sorry("That's a lot of groceries. Clear some first.");
       let at = Math.max(Date.now(), ...items.map((i) => i.at + 1));
+      const mine = { by: all.family.has(by) ? by : null, go: tidy(go).slice(0, 40) || undefined };
       for (const typed of texts) {
         const right = all.fixes.get(nameOf(typed));
         const words = right ? respell(typed, right) : typed;
@@ -289,25 +298,37 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
         // Already there: not a second time. "2 milk" says more than "milk", so the number wins.
         const had = items.find((i) => nameOf(i.text) === nameOf(words));
         const item = had
-          ? { ...had, ...mark, joined: !!right && !had.done, text: had.done || nameOf(words) !== same(words) ? words : had.text, done: null }
-          : { id: crypto.randomUUID(), text: words, at: at++, done: null, ...mark };
+          // Whoever added it first keeps their face, unless it had been bought since.
+          ? { ...had, ...mark, ...((had.done || !all.family.has(had.by)) && mine), joined: !!right && !had.done && mine, text: had.done || nameOf(words) !== same(words) ? words : had.text, done: null }
+          : { id: crypto.randomUUID(), text: words, at: at++, done: null, ...mark, ...mine };
         items = [...items.filter((i) => i !== had), item];
         await saveItem(item);
       }
       failed = 0;
     }),
-    /** Changes the words, the category, or both. `category` is an id, or { name } for a new one. */
-    "/edit": ({ id, text, category: to }) => change(async (all) => {
+    /** Who added an item, and everything else in the same Add. By `go` for an answer that came after the items did. */
+    "/by": ({ id, go, by }) => change(async (all) => {
+      if (!all.family.has(by)) throw new Sorry("They aren't in the family any more.");
+      const from = id === undefined ? go : one(all.items, id, "item").go;
+      for (const item of all.items) {
+        const added = item.id === id || (!!from && item.go === from);
+        const joined = !!from && item.joined?.go === from;
+        if (added || joined) await saveItem({ ...item, ...(added && { by }), ...(joined && { joined: { ...item.joined, by } }) });
+      }
+    }),
+    /** Changes the words, the category, who added it, or any of these. `category` is an id, or { name } for a new one. */
+    "/edit": ({ id, text, category: to, by }) => change(async (all) => {
       const item = one(all.items, id, "item");
       const words = text === undefined ? item.text : textOf(text);
       const cat = to === undefined ? undefined : typeof to === "string" ? one(all.cats, to, "category") : await category(all, nameFor(to?.name));
       if (cat === null) throw new Sorry("That's a lot of categories. Put some together first.");
-      if (words !== item.text) {
-        const { was, fixedAt, joined, ...rest } = item;
-        await saveItem({ ...rest, text: words });
-        // Written by hand, so it's meant that way.
-        await keep(all, nameOf(words));
-      }
+      const { was, fixedAt, joined, ...rest } = item;
+      const now = words === item.text ? { ...item } : { ...rest, text: words };
+      // Chosen for this one, so it no longer goes along with the rest of its Add.
+      if (by !== undefined) Object.assign(now, { by: all.family.has(by) ? by : null, go: undefined });
+      if (words !== item.text || by !== undefined) await saveItem(now);
+      // Written by hand, so it's meant that way.
+      if (words !== item.text) await keep(all, nameOf(words));
       if (cat) {
         await know(all, nameOf(words), cat.id, "you");
         await prune(all);

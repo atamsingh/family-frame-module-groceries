@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import start, { fixOf, nameOf, respell, split } from "./server.js";
 
-let saved, asked, ready, answer, server;
+let saved, asked, ready, answer, server, people;
 const rails = {
   store: {
     list: async () => [...saved].map(([key, value]) => ({ key, value: structuredClone(value) })),
@@ -11,6 +11,7 @@ const rails = {
     delete: async (key) => void saved.delete(key),
   },
   refresh() {},
+  people: async () => structuredClone(people),
   model: () => ({
     get ready() { return ready; },
     async json(prompt) {
@@ -46,6 +47,7 @@ beforeEach(async () => {
   asked = [];
   spelling = {};
   ready = true;
+  people = [{ id: "m", name: "Mia", color: "#5b5bc0" }, { id: "s", name: "Sam", color: "#b4552d" }];
   answer = (items) => items.map((i) => SHOP[i.item]);
   server = await start(rails);
 });
@@ -200,4 +202,89 @@ test("says what's wrong, and changes at the same moment all count", async () => 
   assert.equal((await ask("constructor", {})).status, 404);
   await Promise.all(["milk", "apples", "soap", "cheese"].map((text) => ask("add", { text })));
   assert.deepEqual(look(await settled()), { Dairy: ["milk", "cheese"], Produce: ["apples"], Household: ["soap"] });
+});
+
+/** Who added what: { milk: "m" }. */
+const whose = (s) => Object.fromEntries(s.items.map((i) => [i.text, i.by]));
+const addAs = async (by, text, go = text) => { await ask("add", { text, by, go }); return settled(); };
+
+test("remembers who added what, and only people in the family", async () => {
+  await addAs("m", "milk, eggs");
+  await addAs("gone", "soap");
+  await ask("add", { text: "apples" }); // skipped the question
+  saved.set("item:old", { text: "cheese", at: 1, done: null }); // from before 1.1
+  let s = await settled();
+  assert.deepEqual(whose(s), { cheese: null, milk: "m", eggs: "m", soap: null, apples: null });
+  assert.deepEqual(s.people, [{ id: "m", name: "Mia" }, { id: "s", name: "Sam" }]);
+  // Ticked and brought back, it's still theirs.
+  for (const done of [true, false]) s = await ask("done", { id: item(s, "milk").id, done });
+  assert.equal(item(s, "milk").by, "m");
+  people = [{ id: "s", name: "Samuel", color: "#000000" }, { id: "n", name: "Noor", color: "#111111" }];
+  s = await ask("list");
+  assert.deepEqual([item(s, "milk").by, s.people[0].name], [null, "Samuel"]);
+});
+
+test("added again, it stays with whoever was first, until it's bought or they're gone", async () => {
+  await addAs("m", "milk");
+  let s = await addAs("s", "2 milk");
+  assert.deepEqual(whose(s), { "2 milk": "m" });
+  await ask("done", { id: s.items[0].id, done: true });
+  assert.deepEqual(whose(await addAs("s", "milk")), { milk: "s" });
+  await addAs(null, "eggs");
+  assert.equal(whose(await addAs("m", "eggs")).eggs, "m");
+  people = [{ id: "m", name: "Mia" }, { id: "n", name: "Noor" }];
+  assert.equal(whose(await addAs("n", "milk")).milk, "n");
+});
+
+test("with one person there are no faces, but they're there once there are two", async () => {
+  const [mia, sam] = people;
+  people = [mia];
+  const s = await addAs("m", "milk");
+  assert.deepEqual([whose(s), s.people], [{ milk: null }, []]);
+  people = [mia, sam];
+  assert.deepEqual(whose(await ask("list")), { milk: "m" });
+});
+
+test("an answer can come after the items, and a wrong one is put right for all of that Add", async () => {
+  await addAs("m", "soap");
+  await addAs(null, "milk, eggs", "go1");
+  let s = await ask("by", { go: "go1", by: "m" });
+  assert.deepEqual(whose(s), { soap: "m", milk: "m", eggs: "m" });
+  s = await ask("by", { id: item(s, "eggs").id, by: "s" });
+  assert.deepEqual(whose(s), { soap: "m", milk: "s", eggs: "s" });
+  // In the item's own form it's about that one.
+  s = await ask("edit", { id: item(s, "milk").id, by: null });
+  s = await ask("by", { id: item(s, "eggs").id, by: "m" });
+  assert.deepEqual(whose(s), { soap: "m", milk: null, eggs: "m" });
+  // Items from before 1.1 belong to no Add, so they never change together.
+  for (const id of ["a", "b"]) saved.set(`item:${id}`, { text: id, at: 1, done: null });
+  s = await ask("by", { id: "a", by: "s" });
+  assert.deepEqual([whose(s).a, whose(s).b], ["s", null]);
+  assert.match((await ask("by", { id: "a", by: "gone" })).error, /aren't in the family/);
+  assert.deepEqual(whose(await ask("by", { by: "m" })), whose(s));
+});
+
+test("a typo that joins another item leaves its face alone, and takes its own along when it's put back", async () => {
+  spelling = { mlik: "milk" };
+  answer = (items) => items.map(() => "Dairy");
+  await addAs("m", "milk");
+  let s = await addAs(null, "3 mlik", "go1");
+  assert.deepEqual(whose(s), { "3 milk": "m" });
+  await ask("by", { go: "go1", by: "s" }); // they answered once it had already joined
+  s = await ask("unfix", { id: s.items[0].id });
+  assert.deepEqual(whose(s), { "3 milk": "m", "3 mlik": "s" });
+  // Joined with one that nobody was known for, it brings its face.
+  saved.clear();
+  await addAs(null, "milk");
+  assert.deepEqual(whose(await addAs("s", "mlik")), { milk: "s" });
+  // A typo that was joined by 1.0 can still be put back.
+  saved.set("item:old", { text: "eggs", at: 1, done: null, was: "egsg", fixedAt: Date.now(), joined: true });
+  s = await ask("unfix", { id: "old" });
+  assert.deepEqual([whose(s).eggs, whose(s).egsg], [null, null]);
+});
+
+test("works on a frame that has no family yet", async () => {
+  server = await start({ ...rails, people: undefined });
+  const s = await addAs("m", "milk");
+  assert.deepEqual([look(s), s.people], [{ Dairy: ["milk"] }, []]);
 });

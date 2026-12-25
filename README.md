@@ -33,6 +33,19 @@ Tap an item to tick it off; tap again within a few seconds to undo. Tap the head
 
 It goes back to the wall by itself after two minutes without a touch.
 
+## Who added it
+
+Once your family is in Settings, under Family, a small face shows who added each item. The first time, the frame asks
+"Who's this?". The items are on the list before you answer, and you can skip it.
+
+- **Wrong face?** On the full page, press it and say who's there. That changes everything from the same Add, and what
+  you add next.
+- **For one item**, or one that has no face, use the pencil. You can also choose Nobody.
+- An item stays with whoever added it first. Once it's ticked off, it goes to the next one who adds it.
+- On the wall, a long name comes first: the face is left out where it doesn't fit.
+- With only one person in the family there are no faces. If someone joins, they appear, also on what's there already.
+- Someone who leaves the family takes their face with them. Their items stay.
+
 ## The AI
 
 Each new item is asked about once. The answer is saved for good, also after you've bought it, and "2 Milk" counts as
@@ -40,11 +53,11 @@ Each new item is asked about once. The answer is saved for good, also after you'
 model is enough. You choose the key and the model, and your frame shows how much was used.
 
 **Typos** are fixed in the same answer, so "2 mlik" becomes "2 milk". Only clear slips of a letter or two are, whatever the
-AI says: brands and words from other languages stay as you wrote them. The full page shows what it was for a day. Tap that
-to put it back, and it's never changed again.
+AI says: brands and words from other languages stay as you wrote them. The full page shows what
+it was, under the item, for a day. Tap that to put it back, and it's never changed again.
 
-The AI service sees the names of new items, your categories, and a few examples of what's in each. It's told to use your
-categories when it can, and to name a new one only when nothing fits.
+The AI service sees the names of new items, your categories, and a few examples of what's in each, but not who
+added them. It's told to use your categories when it can, and to name a new one only when nothing fits.
 
 If it can't be reached, items wait under "Not sorted". The frame tries again a few times, and there's a button for it.
 
@@ -57,11 +70,11 @@ Colours and fonts come from the frame's theme.
 ## Change it
 
 There's no build step: `views.js` draws, `server.js` keeps the list and asks. `node --test` checks the server half with a
-pretend AI. To redo the pictures, run this in a copy of the Family Frame repo:
+pretend AI and family. To redo the pictures, run this in a copy of the Family Frame repo:
 
 ```bash
 npm run pictures -- ../family-frame-module-groceries
 ```
 
 To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like
-`v1.1.0`.
+`v1.2.0`.
