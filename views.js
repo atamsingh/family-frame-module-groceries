@@ -30,32 +30,44 @@ const css = `
   .none { color: var(--dim); padding: .3em 0; }
   .tile .problem { padding: 0 .9em .5em; }
 
-  .page { font-size: max(1em, 16px); padding: 0 1.1em 2em; }
-  .head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 1em 0 .8em; display: grid; gap: .8em; }
-  .top { display: flex; flex-wrap: wrap; align-items: center; gap: .6em .9em; }
-  h1 { font-size: 1.5em; line-height: 1.2; flex: 1; }
-  .btn { min-height: max(2.2em, 44px); padding: .35em 1em; border-radius: .6em; background: var(--field); font-weight: 600; display: inline-flex; align-items: center; gap: .45em; }
+  /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more. */
+  .page { --tap: 2.2em; container-type: inline-size; padding: 0 .9em 1.2em; }
+  @media (pointer: coarse) { .page { font-size: max(1em, 16px); --tap: max(2.2em, 44px); } }
+  .head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: .55em 0; display: grid; gap: .5em; }
+  .top { display: grid; grid-template: "back title acts" "add add add" / auto minmax(0, 1fr) auto; align-items: center; gap: .5em; }
+  .top > form { grid-area: add; flex-wrap: nowrap; } .top input { flex-basis: 4em; } .acts { display: flex; gap: .5em; }
+  h1 { font-size: 1.25em; line-height: 1.2; padding: 0 .3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .words { display: none; }
+  @container (min-width: 36em) {
+    .top { grid-template: "back title add acts" / auto auto minmax(0, 1fr) auto; }
+    .top > form { margin-left: .4em; } .acts { grid-column: -2; }
+  }
+  @container (min-width: 46em) { .words { display: inline; } .words + svg { display: none; } }
+  @container (max-width: 45.99em) { .back, .tags { padding: 0; width: var(--tap); justify-content: center; } }
+  @container (max-width: 35.99em) { h1 { font-size: 1em; padding: 0; } h1 .count { display: none; } .acts .btn:not(.tags) { padding: .3em .6em; } }
+  .btn { min-height: var(--tap); padding: .3em .9em; border-radius: .6em; background: var(--field); font-weight: 600; display: inline-flex; align-items: center; gap: .45em; }
   .btn.main, .btn[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   .btn.bad { color: var(--danger); }
-  form, .chips { display: flex; flex-wrap: wrap; gap: .6em; }
-  input { flex: 1 1 8em; min-width: 0; min-height: max(2.2em, 44px); padding: .4em .8em; border: 2px solid var(--line); border-radius: .6em; background: var(--field); }
+  form, .chips { display: flex; flex-wrap: wrap; gap: .5em; }
+  input { flex: 1 1 8em; min-width: 0; min-height: var(--tap); padding: .3em .8em; border: 2px solid var(--line); border-radius: .6em; background: var(--field); }
   ::placeholder { color: var(--dim); opacity: 1; }
   .note { display: flex; flex-wrap: wrap; align-items: center; gap: .4em 1em; color: var(--dim); }
   p.note { margin-bottom: .7em; }
-  .page .groups { columns: 17em; column-gap: 2em; }
-  .page section { padding: .7em 0; }
+  .page .groups { columns: 15em; column-gap: 1.6em; }
+  .page section { padding: .35em 0 .55em; }
   .page h2 { font-size: 1em; }
   .page li { display: flex; align-items: center; gap: .3em; border-bottom: 1px solid var(--line); }
-  .page li form { flex: 1; padding: .7em 0; }
+  .page li form { flex: 1; padding: .5em 0; }
   .page li input { flex-basis: 100%; }
   .chips { flex: 1 1 100%; }
-  .page .check { flex: 1; padding: .7em 0; font-size: 1.1em; min-height: 44px; align-items: center; }
-  .icon { min-width: max(2.2em, 44px); min-height: max(2.2em, 44px); display: grid; place-content: center; color: var(--dim); }
+  .page .check { flex: 1; padding: .25em 0; min-height: var(--tap); align-items: center; }
+  .was { flex: none; max-width: 45%; min-height: var(--tap); display: flex; align-items: center; gap: .35em; color: var(--dim); font-size: .85em; } .was span { overflow-wrap: anywhere; } .was svg { width: 1.2em; height: 1.2em; }
+  .icon { min-width: var(--tap); min-height: var(--tap); display: grid; place-content: center; color: var(--dim); }
   .icon:disabled { opacity: .3; cursor: default; }
-  .got { margin-top: 1.2em; } .got h2 { color: var(--dim); }
+  .got { margin-top: .6em; } .got h2 { color: var(--dim); }
   .page .none { padding: 2em 0; text-align: center; }
   .cats { max-width: 34em; }
-  .cats b { flex: 1; padding: .7em 0; font-weight: 600; overflow-wrap: anywhere; } .cats small { color: var(--dim); font-weight: 400; margin-left: .5em; }
+  .cats b { flex: 1; padding: .3em 0; font-weight: 600; overflow-wrap: anywhere; } .cats small { color: var(--dim); font-weight: 400; margin-left: .5em; }
 `;
 
 const ICONS = {
@@ -65,6 +77,8 @@ const ICONS = {
   back: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
   up: '<path d="M5.5 14.5L12 8l6.5 6.5"/>',
   down: '<path d="M5.5 9.5L12 16l6.5-6.5"/>',
+  tags: '<path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11"/>',
+  undo: '<path d="M8.5 5L4 9.5 8.5 14M4 9.5h10a5 5 0 0 1 0 10h-3"/>',
   edit: '<path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13 7.5l3.5 3.5"/>',
 };
 const icon = (name) => {
@@ -198,8 +212,8 @@ function page(el, frame) {
   let state = { items: [], cats: [], problem: "" };
   let idle;
   const title = make("h1");
-  const back = make("button", { className: "btn" }, icon("back"), "Back");
-  const buttons = make("div", { className: "chips", style: "flex: none" });
+  const back = make("button", { className: "btn back", "aria-label": "Back" }, icon("back"), make("span", { className: "words" }, "Back"));
+  const buttons = make("div", { className: "acts" });
   const problem = make("p", { className: "problem", role: "alert" });
   const note = make("div", { className: "note" });
   const add = make("input", { value: doing.add, placeholder: "Add items: milk, eggs…", maxLength: 1000, autocomplete: "off", enterKeyHint: "done", "aria-label": "Add items, with commas between" });
@@ -262,6 +276,7 @@ function page(el, frame) {
   };
   const itemRow = (i) => make("li", { "data-id": i.id }, ...(doing.edit?.id === i.id ? [itemEditor(i)] : [
     check(i.text, !!i.done, () => act("done", { id: i.id, done: !i.done })),
+    i.was && make("button", { className: "was", "aria-label": `Put back ${i.was}`, "data-key": "was", onclick: () => act("unfix", { id: i.id }) }, icon("undo"), make("span", {}, `was ${i.was}`)),
     !i.done && make("button", { className: "icon", "aria-label": `Change ${i.text}`, "data-key": "edit", onclick: () => go({ edit: { id: i.id, text: i.text, cat: i.cat, name: "" } }) }, icon("edit")),
   ]));
 
@@ -296,7 +311,7 @@ function page(el, frame) {
       title.replaceChildren("Groceries", make("span", { className: "count" }, open.length || ""));
       return {
         buttons: [
-          state.cats.length > 0 && make("button", { className: "btn", onclick: () => go({ mode: "categories" }) }, "Categories"),
+          state.cats.length > 0 && make("button", { className: "btn tags", title: "Categories", "aria-label": "Categories", onclick: () => go({ mode: "categories" }) }, make("span", { className: "words" }, "Categories"), icon("tags")),
           state.items.length > 0 && make("button", { className: "btn", onclick: () => go({ mode: "bought", got: new Set(state.items.map((i) => i.id)) }) }, "Done shopping"),
         ],
         rows: [
@@ -356,7 +371,7 @@ function page(el, frame) {
   }, add, make("button", { className: "btn main" }, "Add"));
 
   el.append(make("div", { className: "page", onpointerdown: stir, onkeydown: stir },
-    make("div", { className: "head" }, make("div", { className: "top" }, back, title, buttons), form, problem, note), body));
+    make("div", { className: "head" }, make("div", { className: "top" }, back, title, form, buttons), problem, note), body));
   if (doing.add) add.focus();
   stir();
   return { start: data.start, stop: () => clearTimeout(idle) };

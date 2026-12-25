@@ -39,6 +39,10 @@ Each new item is asked about once. The answer is saved for good, also after you'
 "milk". So a family's costs shrink over time, to about nothing: one question sorts up to 40 new items, and a small, cheap
 model is enough. You choose the key and the model, and your frame shows how much was used.
 
+**Typos** are fixed in the same answer, so "2 mlik" becomes "2 milk". Only clear slips of a letter or two are, whatever the
+AI says: brands and words from other languages stay as you wrote them. The full page shows what it was for a day. Tap that
+to put it back, and it's never changed again.
+
 The AI service sees the names of new items, your categories, and a few examples of what's in each. It's told to use your
 categories when it can, and to name a new one only when nothing fits.
 

@@ -1,7 +1,7 @@
 // Run with: node --test
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
-import start, { nameOf, split } from "./server.js";
+import start, { fixOf, nameOf, respell, split } from "./server.js";
 
 let saved, asked, ready, answer, server;
 const rails = {
@@ -16,10 +16,12 @@ const rails = {
     async json(prompt) {
       const items = JSON.parse(prompt.split("Items to sort: ")[1]);
       asked.push({ names: items.map((i) => i.item), prompt });
-      return { items: (await answer(items)).map((category, i) => ({ number: i + 1, category })).filter((i) => i.category !== undefined) };
+      return { items: (await answer(items)).map((category, i) => ({ number: i + 1, category, spelling: spelling[items[i]?.item] ?? items[i]?.item })).filter((i) => i.category !== undefined) };
     },
   }),
 };
+/** Fixes nothing, unless it's in here. */
+let spelling;
 const SHOP = { milk: "Dairy", cheese: "dairy", eggs: "Dairy", apples: "Produce", soap: "Household", asdf: "" };
 const ask = async (path, body) => {
   const r = await server.fetch(new Request(`http://module/${path}`, body === undefined ? {} : { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }));
@@ -42,6 +44,7 @@ const cat = (s, name) => s.cats.find((c) => c.name === name)?.id;
 beforeEach(async () => {
   saved = new Map();
   asked = [];
+  spelling = {};
   ready = true;
   answer = (items) => items.map((i) => SHOP[i.item]);
   server = await start(rails);
@@ -145,6 +148,43 @@ test("no duplicates, and something ticked comes back when it's added again", asy
   await ask("done", { id: s.items[0].id, done: true });
   assert.deepEqual(look(await ask("list")), { Dairy: ["(2 milk)"] });
   assert.deepEqual(look(await add("milk")), { Dairy: ["milk"] });
+});
+
+test("a typo is fixed once, remembered, and can be put back for good", async () => {
+  spelling = { mlik: "milk" };
+  answer = (items) => items.map(() => "Dairy");
+  let s = await add("2 Mlik");
+  assert.deepEqual([look(s), s.items[0].was], [{ Dairy: ["2 Milk"] }, "2 Mlik"]);
+  await ask("remove", { ids: [s.items[0].id] });
+  s = await add("mlik");
+  assert.deepEqual([look(s), asked.length], [{ Dairy: ["milk"] }, 1]);
+  s = await ask("unfix", { id: s.items[0].id });
+  assert.deepEqual([look(s), s.items[0].was], [{ Dairy: ["mlik"] }, null]);
+  await ask("remove", { ids: [s.items[0].id] });
+  server = await start(rails);
+  assert.deepEqual([look(await add("mlik, milk")), asked.length], [{ Dairy: ["mlik", "milk"] }, 1]);
+});
+
+test("a typo joins the right item, and comes apart again", async () => {
+  spelling = { mlik: "milk" };
+  answer = (items) => items.map(() => "Dairy");
+  await add("milk");
+  let s = await add("3 mlik");
+  assert.deepEqual([look(s), s.items[0].was], [{ Dairy: ["3 milk"] }, "3 mlik"]);
+  s = await ask("unfix", { id: s.items[0].id });
+  assert.deepEqual(look(s), { Dairy: ["3 milk", "3 mlik"] });
+  // Both in one go, the wrong one first.
+  saved.clear();
+  assert.deepEqual(look(await add("mlik, milk")), { Dairy: ["milk"] });
+  // Typed again by hand after it was fixed: it's meant that way.
+  s = await ask("edit", { id: (await ask("list")).items[0].id, text: "mlik" });
+  assert.deepEqual(look(await settled()), { Dairy: ["mlik"] });
+});
+
+test("only small slips are fixed, whatever the AI says", () => {
+  for (const [from, to] of [["mlik", "milk"], ["brocoli", "broccoli"], ["yougert", "yogurt"], ["tomatos", "tomatoes"]]) assert.equal(fixOf(from, to), to);
+  for (const [from, to] of [["tp", "toilet paper"], ["atta", "data"], ["dahi", "yogurt"], ["milk", "milk"], ["milk", ""], ["milk", undefined], ["2% milk", "3% milk"]]) assert.equal(fixOf(from, to), null, from);
+  assert.deepEqual([respell("2 Mlik", "milk"), respell("mlik x3", "milk"), respell("MLIK", "milk")], ["2 Milk", "milk x3", "Milk"]);
 });
 
 test("reads lists and numbers the way people write them", () => {

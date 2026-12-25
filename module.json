@@ -1,7 +1,7 @@
 {
   "id": "groceries",
   "name": "Groceries",
-  "description": "A shopping list that sorts itself. AI puts each new item in a category, once, and remembers it. Tap an item to tick it off.",
+  "description": "A shopping list that sorts itself. AI puts each new item in a category and fixes typos, once, and remembers it. Tap an item to tick it off.",
   "version": "1.0.0",
   "contract": 1,
   "views": [
@@ -11,7 +11,7 @@
   "models": [
     {
       "id": "sorter",
-      "for": "Puts new items in a category, and names new categories. Once per new item, never again.",
+      "for": "Puts new items in a category and fixes typos. Once per new item, never again.",
       "needs": ["json"],
       "size": "small",
       "optional": true,
