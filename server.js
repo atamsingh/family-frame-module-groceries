@@ -308,7 +308,7 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
     }),
     /** Who added an item, and everything else in the same Add. By `go` for an answer that came after the items did. */
     "/by": ({ id, go, by }) => change(async (all) => {
-      if (!all.family.has(by)) throw new Sorry("They aren't in the family any more.");
+      if (by !== null && !all.family.has(by)) throw new Sorry("They aren't in the family any more.");
       const from = id === undefined ? go : one(all.items, id, "item").go;
       for (const item of all.items) {
         const added = item.id === id || (!!from && item.go === from);

@@ -38,9 +38,8 @@ It goes back to the wall by itself after two minutes without a touch.
 Once your family is in Settings, under Family, a small face shows who added each item. The first time, the frame asks
 "Who's this?". The items are on the list before you answer, and you can skip it.
 
-- **Wrong face?** On the full page, press it and say who's there. That changes everything from the same Add, and what
-  you add next.
-- **For one item**, or one that has no face, use the pencil. You can also choose Nobody.
+- **Wrong face?** On the full page, press it and choose who added it, or Nobody. That changes everything from the same Add.
+- **For one item**, or one that has no face, use the pencil.
 - An item stays with whoever added it first. Once it's ticked off, it goes to the next one who adds it.
 - On the wall, a long name comes first: the face is left out where it doesn't fit.
 - With only one person in the family there are no faces. If someone joins, they appear, also on what's there already.

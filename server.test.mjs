@@ -262,6 +262,7 @@ test("an answer can come after the items, and a wrong one is put right for all o
   assert.deepEqual([whose(s).a, whose(s).b], ["s", null]);
   assert.match((await ask("by", { id: "a", by: "gone" })).error, /aren't in the family/);
   assert.deepEqual(whose(await ask("by", { by: "m" })), whose(s));
+  assert.deepEqual(whose(await ask("by", { id: item(s, "eggs").id, by: null })), { ...whose(s), eggs: null }); // Nobody
 });
 
 test("a typo that joins another item leaves its face alone, and takes its own along when it's put back", async () => {

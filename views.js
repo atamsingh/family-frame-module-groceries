@@ -27,7 +27,7 @@ const css = `
   .open svg { margin-left: auto; color: var(--dim); }
   .tile .scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 0 .85em .4em; }
   .tile .scroll.more { mask: linear-gradient(#000 calc(100% - 2em), transparent); }
-  .tile .groups { columns: 8.5em; column-gap: 1.2em; }
+  .tile .groups { columns: 8em; column-gap: 1.2em; }
   .tile section { padding-bottom: .5em; }
   .tile .check { width: 100%; padding: .26em 0; font-size: 1.05em; }
   .none { color: var(--dim); padding: .3em 0; }
@@ -294,15 +294,15 @@ function page(el, frame) {
       make("button", { className: "btn", type: "button", onclick: () => go({}) }, "Cancel"),
       make("button", { className: "btn bad", type: "button", onclick: async () => { if (await act("remove", { ids: [item.id] })) go({}); } }, "Remove"));
   };
-  /** Asks again who's there. Whoever they say added this, and whatever they add next is theirs too. No answer changes nothing. */
-  const askAgain = async (i) => {
-    const who = await frame.who(true);
-    if (who && who.id !== i.by) await act("by", { id: i.id, by: who.id });
+  /** Asks who added this. Closing the question changes nothing. */
+  const askWhose = async (i) => {
+    const by = await frame.pick("Who added this?");
+    if (by !== undefined && by !== i.by) await act("by", { id: i.id, by });
     stir();
   };
   const faceButton = (i) => {
     const face = faceOf(frame, i.by);
-    return face && make("button", { className: "icon", "aria-label": `${i.text} was added by ${i.by.name ?? state.people.find((p) => p.id === i.by)?.name}. Change`, "data-key": "by", onclick: () => askAgain(i) }, face);
+    return face && make("button", { className: "icon", "aria-label": `${i.text} was added by ${i.by.name ?? state.people.find((p) => p.id === i.by)?.name}. Change`, "data-key": "by", onclick: () => askWhose(i) }, face);
   };
   const itemRow = (i) => make("li", { "data-id": i.id }, ...(doing.edit?.id === i.id ? [itemEditor(i)] : [
     check(i.text, !!i.done, () => act("done", { id: i.id, done: !i.done })),
