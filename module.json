@@ -1,0 +1,26 @@
+{
+  "id": "groceries",
+  "name": "Groceries",
+  "description": "A shopping list that sorts itself. AI puts each new item in a category, once, and remembers it. Tap an item to tick it off.",
+  "version": "1.0.0",
+  "contract": 1,
+  "views": [
+    { "id": "list", "sizes": ["6x4", "6x6", "4x4", "4x6", "6x3", "12x4", "12x6"] },
+    { "id": "page", "sizes": ["full"] }
+  ],
+  "models": [
+    {
+      "id": "sorter",
+      "for": "Puts new items in a category, and names new categories. Once per new item, never again.",
+      "needs": ["json"],
+      "size": "small",
+      "optional": true,
+      "suggest": {
+        "anthropic": "claude-haiku-5-5",
+        "openai": "gpt-6-luna",
+        "gemini": "gemini-3.5-flash-lite",
+        "openrouter": "anthropic/claude-haiku-5.5"
+      }
+    }
+  ]
+}
