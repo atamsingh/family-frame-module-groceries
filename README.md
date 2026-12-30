@@ -18,8 +18,12 @@ everything on it gets sorted as soon as there is one.
 
 ![Every size](docs/views.png)
 
-Tap an item to tick it off; tap again within a few seconds to undo. Tap the heading for the full page. Sizes: 12x6, 12x4,
-6x6, 6x4, 6x3, 4x6 and 4x4.
+- **Tap an item** to tick it off. It stays for four seconds after your last tap, so rows don't move while you're ticking.
+  Tap again to undo.
+- **Tap +** to add something, or the heading for the full page.
+- **Any size works**, from 2x2 to 12x12. The letters are as large as fits, in as many columns as that takes. When not
+  everything fits it says how many more there are: tap that to see them. A low tile leaves out the categories, and a very
+  small one only says how many things there are to buy.
 
 ## The full page
 
@@ -79,12 +83,12 @@ Colours and fonts come from the frame's theme.
 
 ## Change it
 
-There's no build step: `views.js` draws, `server.js` keeps the list and asks. `node --test` checks the server half and
-what assistants can do, with a pretend AI and family. To redo the pictures, run this in a copy of the Family Frame repo:
+There's no build step: `views.js` draws, `server.js` keeps the list and asks. `node --test` checks the server half, what
+assistants can do and how a tile decides what fits, with a pretend AI and family. To redo the pictures, run this in a copy of the Family Frame repo:
 
 ```bash
 npm run pictures -- ../family-frame-module-groceries
 ```
 
 To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like
-`v1.2.0`.
+`v1.3.0`.

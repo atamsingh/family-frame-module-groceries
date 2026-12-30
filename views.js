@@ -22,16 +22,45 @@ const css = `
   li, .whole { break-inside: avoid; }
   .problem { color: var(--danger); }
 
-  .tile { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .open { display: flex; align-items: center; width: 100%; padding: .55em .8em .35em; font-size: 1.1em; }
-  .open svg { margin-left: auto; color: var(--dim); }
-  .tile .scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 0 .85em .4em; }
-  .tile .scroll.more { mask: linear-gradient(#000 calc(100% - 2em), transparent); }
-  .tile .groups { columns: 8em; column-gap: 1.2em; }
-  .tile section { padding-bottom: .5em; }
-  .tile .check { width: 100%; padding: .26em 0; font-size: 1.05em; }
-  .none { color: var(--dim); padding: .3em 0; }
-  .tile .problem { padding: 0 .9em .5em; }
+  /* The tile. The rows are as large as they fit: see fit(). --row is how high a finger needs them. */
+  .tile { --tap: max(2em, var(--row)); height: 100%; box-sizing: border-box; padding: .35em .5em; overflow: hidden; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); }
+  @media (pointer: coarse) { .tile { font-size: max(1em, 12px); } }
+  .tile header { grid-area: head; display: flex; align-items: center; gap: .4em; }
+  .open { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 .4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plus { width: var(--tap); height: var(--tap); flex: none; display: grid; place-items: center; border-radius: .6em; background: var(--field); }
+  .tile .list { grid-area: list; column-gap: 1em; overflow: hidden; padding: 0 .4em; }
+  .tile section { padding-bottom: calc(.4em + var(--air) / 2); }
+  .tile .check { width: 100%; padding: max(.2em + var(--air) / 2, (var(--row) - 1.3em) / 2) 0; }
+  .tile .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; }
+  .tile .strict .word { overflow-wrap: normal; }
+  .tile .one .line { flex-wrap: nowrap; } .tile .one .name { display: block; white-space: nowrap; flex: none; max-width: 100%; }
+  .tile .few .face { margin-left: 0; }
+  .tile .plain h2 { display: none; }
+  .tile .plain { column-fill: auto; } .tile .plain section { padding: 0; break-inside: auto; }
+  .more { grid-area: more; white-space: nowrap; padding: .1em .4em; color: var(--dim); font-weight: 600; }
+  .tile .problem { grid-area: problem; padding: .1em .4em; }
+  /* Low: the button next to the rows, and no title. Narrow: no title and no boxes, so the words have all of it. */
+  .low { grid-template: "list head" minmax(0, 1fr) "more head" auto "problem problem" auto / minmax(0, 1fr) auto; }
+  .low .open, .low.slim header, .slim .title, .narrow .check svg, .narrow .face { display: none; }
+  .low .list { align-self: center; max-height: 100%; }
+  .narrow .check { border-bottom: 1px solid var(--line); } .narrow .more { font-size: .85em; }
+  .slim .open { padding-right: 0; } .slim .count { margin: 0; color: var(--accent); font-weight: 700; }
+  .slim:not(.narrow) .count:not(:empty)::after { content: " to buy"; } .slim:has(.say:not([hidden])) .count { display: none; }
+  .low:has(.problem:not(:empty)) > :not(.problem) { display: none; } .low .problem { grid-area: 1 / 1 / -1 / -1; align-self: center; }
+
+  /* One thing to say, as large as there's room for: how many there are, or that there's nothing. */
+  .say { grid-area: list; container-type: size; min-width: 0; }
+  .say > span { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(4cqh, .6em); text-align: center; line-height: 1.15; }
+  .say svg { width: min(40cqh, 56cqw, 8em); height: auto; color: var(--accent); stroke-width: 1.5; }
+  .say b { font: 700 min(66cqh, 76cqw / (var(--digits) * .62), 9em)/1 var(--font-display); color: var(--accent); }
+  .say p { font-size: max(.95em, min(14cqh, 11cqw, 2.4em)); font-weight: 600; }
+  .say small { display: none; margin-top: .3em; color: var(--dim); font-weight: 400; font-size: .65em; }
+  @container (min-width: 16em) and (min-height: 9em) { .say small { display: block; } }
+  @container (min-aspect-ratio: 5/2) {
+    .say > span { flex-direction: row; gap: min(3cqw, 1.2em); text-align: left; }
+    .say svg { width: min(64cqh, 20cqw, 8em); }
+    .say p { font-size: max(1em, min(36cqh, 6cqw, 2.4em)); }
+  }
 
   /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more. */
   .page { --tap: 2.2em; container-type: inline-size; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -80,7 +109,8 @@ const css = `
 const ICONS = {
   box: '<rect x="4" y="4" width="16" height="16" rx="3"/>',
   ticked: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
-  more: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  basket: '<path d="M3.5 10h17l-2 9.5h-13zM8 10l3-5.5M16 10l-3-5.5M9.5 13.5v2.5M14.5 13.5v2.5"/>',
   back: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
   up: '<path d="M5.5 14.5L12 8l6.5 6.5"/>',
   down: '<path d="M5.5 9.5L12 16l6.5-6.5"/>',
@@ -162,51 +192,205 @@ function connect(frame, show) {
 /** How long a ticked item stays, for a tap that was a mistake. */
 const UNDO_MS = 4000;
 
-function tile(el, frame) {
-  let state = { items: [], cats: [] };
-  const going = new Map();
-  const count = make("span", { className: "count" });
-  const list = make("div", { className: "groups off" });
-  const scroll = make("div", { className: "scroll", onscroll: () => fade() }, list);
-  const problem = make("p", { className: "problem", role: "alert", hidden: true });
-  el.append(make("div", { className: "tile" },
-    make("button", { className: "open", "aria-label": "Groceries. Open", onclick: () => frame.openFull() }, "Groceries", count, icon("more")), scroll, problem));
+/** How long a problem is shown. On a wall, nobody comes by to close it. */
+const PROBLEM_MS = 10_000;
 
-  /** Fades the bottom edge only while there's more below. */
-  const fade = () => scroll.classList.toggle("more", scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 4);
+/** More than any tile has room for. */
+const MOST_ROWS = 90;
+
+/**
+ * Picks the first look that everything fits in, in as few columns as it takes. If there's none, a `last` one, in the
+ * columns that show the most. `fits(look, columns, shown, strict)` tries one. Strict is without breaking a word in two,
+ * which happens only where even one column is too narrow for it.
+ */
+export function choose(count, looks, most, fits) {
+  const ways = [...Array.from({ length: most }, (_, i) => ({ columns: i + 1, strict: true })), { columns: 1, strict: false }];
+  for (const strict of [true, false])
+    for (const look of looks)
+      for (const way of ways) if (!look.last && way.strict === strict && fits(look, way.columns, count, strict)) return { look, ...way, shown: count };
+  let best = { shown: 0 };
+  for (const look of looks.filter((look) => look.last))
+    for (const way of ways) {
+      let [shown, high] = [0, count - 1];
+      while (shown < high) {
+        const half = Math.ceil((shown + high) / 2);
+        if (fits(look, way.columns, half, way.strict)) shown = half;
+        else high = half - 1;
+      }
+      if (shown > best.shown) best = { look, ...way, shown };
+    }
+  return best.shown ? best : { look: { ...looks.at(-1), lines: 1 }, columns: 1, strict: false, shown: 1 };
+}
+
+/** Lays out the rows of a list, and says how many of the `total` there's no room for. Gives what `choose` chose. */
+function fit(list, more, total, looks, most) {
+  const rows = [...list.querySelectorAll("li")];
+  const groups = [...list.querySelectorAll("section")];
+  // Very long words may break at any size, or one of them would make all the others small.
+  const words = [...list.querySelectorAll(".name, h2")].filter((el) => !/\S{18}/.test(el.textContent));
+  for (const el of words) el.classList.add("word");
+  const lines = [...list.querySelectorAll(".line, .line .name")];
+  const wide = (el) => el.scrollWidth > el.clientWidth + 1;
+  const room = list.parentElement.clientHeight / parseFloat(getComputedStyle(list.parentElement).fontSize);
+  const lay = (look, columns, shown, strict) => {
+    list.style.fontSize = `${look.size}em`;
+    list.style.columnCount = columns;
+    list.style.setProperty("--lines", look.lines ?? 99);
+    list.classList.toggle("plain", !!look.plain);
+    list.classList.toggle("one", !!look.one);
+    list.classList.toggle("strict", strict);
+    rows.forEach((row, i) => { row.hidden = i >= shown; });
+    for (const group of groups) group.hidden = group.querySelector("li").hidden;
+    more.hidden = shown === total;
+    more.textContent = `and ${total - shown} more`;
+  };
+  const fits = (look, columns, shown, strict) => {
+    if (shown === rows.length && shown < total) return false;
+    if (shown * look.size * 1.25 > room * columns) return false; // never, so don't try
+    lay(look, columns, shown, strict);
+    if (list.scrollHeight > list.clientHeight + 1 || list.scrollWidth > list.clientWidth + 1) return false;
+    if (strict && words.some(wide)) return false;
+    if (look.one && lines.some(wide)) return false;
+    // A heading at the bottom of a column, with its items in the next.
+    return look.plain || !groups.some((group) => group.children.length > 1 && !group.hidden && group.children[0].offsetLeft !== group.children[1].offsetLeft);
+  };
+  list.style.setProperty("--air", "0em");
+  const best = choose(rows.length, looks, most, fits);
+  // What's left over goes between the rows.
+  for (const air of [0.8, 0.6, 0.4, 0.2, 0]) {
+    list.style.setProperty("--air", `${air}em`);
+    if (fits(best.look, best.columns, best.shown, best.strict)) break;
+  }
+  lay(best.look, best.columns, best.shown, best.strict);
+  return best;
+}
+
+/**
+ * How the rows can look, best first. Large letters are for items that then still fit on one line, with the face. A tile
+ * without room for more than a few rows, `high`, leaves out the headings before it leaves out items.
+ */
+export function looksFor({ cols, rows }, count, high) {
+  const largest = count < 3 ? Math.min(4.5, Math.max(3.4, Math.min(cols, rows) * 0.5)) : Math.min(2.6, Math.max(2, Math.min(cols, rows) * 0.22));
+  const sizes = [cols < 3 ? 0.9 : 1];
+  while (sizes[0] * 1.08 < largest) sizes.unshift(sizes[0] * 1.08);
+  const looks = (plain) => [...sizes.filter((size) => size > 1.4).map((size) => ({ size, plain, one: true })), ...sizes.map((size) => ({ size, plain }))];
+  const few = high < 6.5;
+  const plain = rows < 3 || (few && count < 3);
+  const least = { size: sizes.at(-1), plain: few, lines: 2 };
+  return [...looks(plain), ...(few && !plain ? looks(true) : []), least, { ...least, last: true }];
+}
+
+function tile(el, frame) {
+  let latest = { items: [], cats: [] };
+  let state = latest;
+  let sending = 0;
+  let timer, told;
+  // Ticked here a moment ago. They leave together, so rows don't move under a finger that's ticking several.
+  const going = new Set();
+  const count = make("span", { className: "count" });
+  const list = make("div", { className: "list off" });
+  const more = make("button", { className: "more", hidden: true });
+  const say = make("button", { className: "say", hidden: true });
+  const problem = make("p", { className: "problem", role: "alert" });
+  const title = make("button", { className: "open", "aria-label": "Groceries. Open" }, make("span", { className: "title" }, "Groceries"), count);
+  const { cols, rows, cell } = frame;
+  const finger = matchMedia("(pointer: coarse)").matches ? Math.min(44, Math.max(32, cell * 0.55)) : 0;
+  const box = make("div", {
+    className: `tile${rows < 3 ? " low" : ""}${cols < 4 ? " slim" : ""}${cols < 3 ? " narrow" : ""}`,
+    // Anywhere but among the items, where it was meant for one. The path, because ticking has just replaced the box that was tapped.
+    onclick: (e) => { if (!e.composedPath().some((at) => at.localName === "section")) frame.openFull(state.items.some((i) => !i.done) ? null : { add: true }); },
+  },
+  make("header", {},
+    title,
+    make("button", { className: "plus", "aria-label": "Add items", onclick: (e) => { e.stopPropagation(); frame.openFull({ add: true }); } }, icon("plus"))),
+  list, more, say, problem);
+  box.querySelector("header").style.fontSize = `${cols < 4 || rows < 4 ? 1 : Math.min(1.6, Math.max(1.1, Math.min(cols, rows) * 0.17))}em`;
+  box.style.setProperty("--row", `${finger}px`);
+  el.append(box);
+
+  /** Shows one thing in place of the list: a number or an icon, and words. */
+  const tell = (big, words, hint = "") => {
+    say.replaceChildren(make("span", {}, big, make("p", {}, words, hint && make("small", {}, hint))));
+    say.hidden = false;
+    list.hidden = more.hidden = true;
+  };
+  const layOut = () => {
+    const shown = state.items.filter((i) => !i.done || going.has(i.id)).length;
+    box.classList.toggle("slim", cols < 4);
+    if (title.scrollWidth > title.clientWidth) box.classList.add("slim"); // a small screen, or a wide font
+    if (!shown) return tell(icon("basket"), "Nothing to buy", "Tap to add something");
+    say.hidden = true;
+    list.hidden = false;
+    list.classList.toggle("few", shown < 3 && cols > 5); // on a wide row, the face is lost at the other end
+    const high = box.clientHeight / Math.max(finger, 1.7 * parseFloat(getComputedStyle(box).fontSize));
+    // With room for only one or two of them, how many there are says more.
+    if (fit(list, more, shown, looksFor(frame, shown, high), Math.max(1, Math.floor(cols / 2.4))).shown >= Math.min(shown, 3)) return;
+    const number = make("b", {}, String(shown));
+    number.style.setProperty("--digits", String(shown).length);
+    tell(number, "to buy");
+  };
+
+  /** What the list was laid out for. */
+  let drawn = {};
   const draw = () => {
     const open = state.items.filter((i) => !i.done || going.has(i.id));
     count.textContent = open.filter((i) => !going.has(i.id)).length || "";
-    redraw(list, open.length
-      ? sections({ ...state, items: open }, (i) => make("li", { "data-id": i.id }, check(i.text, going.has(i.id), () => tick(i.id, !going.has(i.id)), faceOf(frame, i.by))))
-      : [make("p", { className: "none" }, "Nothing to buy")]);
-    fade();
+    const now = { rows: JSON.stringify([groupsOf({ ...state, items: open }).map((g) => [g.name, g.items.map((i) => [i.id, i.text, i.by])]), frame.people?.()]), problem: problem.textContent };
+    // While someone's ticking, only the boxes change: no row moves, and none is replaced under a finger.
+    if (now.problem === drawn.problem && (going.size || now.rows === drawn.rows)) {
+      for (const row of list.querySelectorAll("li")) {
+        const box = row.querySelector(".check");
+        const ticked = going.has(row.dataset.id);
+        if (box.getAttribute("aria-checked") === String(ticked)) continue;
+        box.setAttribute("aria-checked", String(ticked));
+        box.querySelector("svg").replaceWith(icon(ticked ? "ticked" : "box"));
+      }
+      return;
+    }
+    drawn = now;
+    let left = MOST_ROWS;
+    const some = groupsOf({ ...state, items: open }).flatMap((g) => g.items).filter(() => left-- > 0);
+    redraw(list, sections({ ...state, items: some }, (i) => make("li", { "data-id": i.id }, check(i.text, going.has(i.id), () => tick(i.id, !going.has(i.id)), faceOf(frame, i.by)))));
+    layOut();
   };
-  const forget = (id) => { clearTimeout(going.get(id)); going.delete(id); };
-  const data = connect(frame, (next) => {
-    state = next;
-    // Brought back on another screen.
-    for (const id of going.keys()) if (!state.items.find((i) => i.id === id)?.done) forget(id);
+  /** Shows the newest answer, unless one is still on its way that knows about the last tap. */
+  const settle = () => {
+    if (sending) return;
+    state = latest;
+    for (const id of going) if (!state.items.find((i) => i.id === id)?.done) going.delete(id); // brought back on another screen
     draw();
-  });
-  const mark = (id, done) => { state = { ...state, items: state.items.map((i) => (i.id === id ? { ...i, done: done ? Date.now() : null } : i)) }; };
+  };
+  const data = connect(frame, (next) => { latest = next; settle(); });
+  const complain = (text) => {
+    problem.textContent = text;
+    clearTimeout(told);
+    if (text) told = setTimeout(() => { problem.textContent = ""; draw(); }, PROBLEM_MS);
+  };
   const tick = async (id, done) => {
-    forget(id);
-    if (done) going.set(id, setTimeout(() => { going.delete(id); draw(); }, UNDO_MS));
-    mark(id, done);
+    if (frame.example) return;
+    done ? going.add(id) : going.delete(id);
+    clearTimeout(timer);
+    timer = setTimeout(() => { going.clear(); draw(); }, UNDO_MS);
+    // Shown at once. If it doesn't work, what the server said last comes back.
+    state = { ...state, items: state.items.map((i) => (i.id === id ? { ...i, done: done ? Date.now() : null } : i)) };
     draw();
+    sending++;
     try {
       await data.send("done", { id, done });
-      problem.hidden = true;
+      complain("");
     } catch (e) {
-      forget(id);
-      mark(id, !done);
-      draw();
-      problem.textContent = e.message;
-      problem.hidden = false;
+      going.delete(id);
+      complain(e.message);
     }
+    sending--;
+    settle();
   };
-  return { start: data.start, stop: () => [...going.values()].forEach(clearTimeout) };
+
+  // Fonts differ in width, and may arrive after the items.
+  const again = () => requestAnimationFrame(layOut);
+  frame.onTheme?.(again);
+  document.fonts.addEventListener("loadingdone", again);
+  return { start: data.start, stop: () => { clearTimeout(timer); clearTimeout(told); document.fonts.removeEventListener("loadingdone", again); } };
 }
 
 // ---- the full page
@@ -415,7 +599,7 @@ function page(el, frame) {
 
   el.append(make("div", { className: "page", onpointerdown: stir, onkeydown: stir },
     make("div", { className: "head" }, make("div", { className: "top" }, back, title, form, buttons), problem, note), body));
-  if (doing.add) add.focus();
+  if (doing.add || frame.opened?.add) add.focus();
   stir();
   return { start: data.start, stop: () => clearTimeout(idle) };
 }
