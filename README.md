@@ -23,7 +23,7 @@ everything on it gets sorted as soon as there is one.
 - **Tap +** to add something, or the heading for the full page.
 - **Any size works**, from 2x2 to 12x12. The letters are as large as fits, in as many columns as that takes. When not
   everything fits it says how many more there are: tap that to see them. A low tile leaves out the categories, and a very
-  small one only says how many things there are to buy.
+  small one only says how many things there are to buy. **Text size**, under Arrange the wall, makes it all smaller or larger.
 
 ## The full page
 

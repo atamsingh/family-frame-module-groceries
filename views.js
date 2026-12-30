@@ -22,9 +22,11 @@ const css = `
   li, .whole { break-inside: avoid; }
   .problem { color: var(--danger); }
 
-  /* The tile. The rows are as large as they fit: see fit(). --row is how high a finger needs them. */
-  .tile { --tap: max(2em, var(--row)); height: 100%; box-sizing: border-box; padding: .35em .5em; overflow: hidden; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); }
-  @media (pointer: coarse) { .tile { font-size: max(1em, 12px); } }
+  /* The tile. The rows are as large as they fit: see fit(). --row is how high a finger needs them.
+     --zoom is how large everything is, next to how it is at 100 percent: what someone chose, or less when that doesn't fit.
+     --high and --wide are a hundredth of the room for .say, at 100 percent and then as much larger or smaller. */
+  .tile { --zoom: var(--text-scale, 1); --high: 1cqh; --wide: 1cqw; font-size: calc(1em / var(--text-scale, 1) * var(--zoom)); --tap: max(2em, var(--row)); height: 100%; box-sizing: border-box; padding: .35em .5em; overflow: hidden; display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "more" auto "problem" auto / minmax(0, 1fr); }
+  @media (pointer: coarse) { .tile { font-size: max(12px, max(1em / var(--text-scale, 1), 12px) * var(--zoom)); } }
   .tile header { grid-area: head; display: flex; align-items: center; gap: .4em; }
   .open { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 .4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .plus { width: var(--tap); height: var(--tap); flex: none; display: grid; place-items: center; border-radius: .6em; background: var(--field); }
@@ -45,21 +47,21 @@ const css = `
   .low .list { align-self: center; max-height: 100%; }
   .narrow .check { border-bottom: 1px solid var(--line); } .narrow .more { font-size: .85em; }
   .slim .open { padding-right: 0; } .slim .count { margin: 0; color: var(--accent); font-weight: 700; }
-  .slim:not(.narrow) .count:not(:empty)::after { content: " to buy"; } .slim:has(.say:not([hidden])) .count { display: none; }
+  .slim:not(.narrow, .tight) .count:not(:empty)::after { content: " to buy"; } .slim:has(.say:not([hidden])) .count { display: none; }
   .low:has(.problem:not(:empty)) > :not(.problem) { display: none; } .low .problem { grid-area: 1 / 1 / -1 / -1; align-self: center; }
 
   /* One thing to say, as large as there's room for: how many there are, or that there's nothing. */
   .say { grid-area: list; container-type: size; min-width: 0; }
   .say > span { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(4cqh, .6em); text-align: center; line-height: 1.15; }
-  .say svg { width: min(40cqh, 56cqw, 8em); height: auto; color: var(--accent); stroke-width: 1.5; }
-  .say b { font: 700 min(66cqh, 76cqw / (var(--digits) * .62), 9em)/1 var(--font-display); color: var(--accent); }
-  .say p { font-size: max(.95em, min(14cqh, 11cqw, 2.4em)); font-weight: 600; }
+  .say svg { width: min(40 * var(--high), 56 * var(--wide), 8em); height: auto; color: var(--accent); stroke-width: 1.5; }
+  .say b { font: 700 min(66 * var(--high), 76 * var(--wide) / (var(--digits) * .62), 9em)/1 var(--font-display); color: var(--accent); }
+  .say p { font-size: max(.95em, min(14 * var(--high), 11 * var(--wide), 2.4em)); font-weight: 600; }
   .say small { display: none; margin-top: .3em; color: var(--dim); font-weight: 400; font-size: .65em; }
   @container (min-width: 16em) and (min-height: 9em) { .say small { display: block; } }
   @container (min-aspect-ratio: 5/2) {
     .say > span { flex-direction: row; gap: min(3cqw, 1.2em); text-align: left; }
-    .say svg { width: min(64cqh, 20cqw, 8em); }
-    .say p { font-size: max(1em, min(36cqh, 6cqw, 2.4em)); }
+    .say svg { width: min(64 * var(--high), 20 * var(--wide), 8em); }
+    .say p { font-size: max(1em, min(36 * var(--high), 6 * var(--wide), 2.4em)); }
   }
 
   /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more. */
@@ -219,11 +221,34 @@ export function choose(count, looks, most, fits) {
       }
       if (shown > best.shown) best = { look, ...way, shown };
     }
-  return best.shown ? best : { look: { ...looks.at(-1), lines: 1 }, columns: 1, strict: false, shown: 1 };
+  return best.shown ? best : { look: { ...looks.at(-1), lines: 1 }, columns: 1, strict: false, shown: 1, forced: true };
 }
 
-/** Lays out the rows of a list, and says how many of the `total` there's no room for. Gives what `choose` chose. */
-function fit(list, more, total, looks, most) {
+/**
+ * How large to make everything, next to 100 percent: what someone chose, or the largest below it that fits. Smaller always
+ * fits. It goes down in steps of five hundredths, so choosing more never gives less.
+ */
+export function zoomFor(chosen, fits) {
+  let percent = Math.round(chosen * 100);
+  while (!fits(percent / 100) && percent > 100) percent = Math.max(100, percent - 5);
+  return percent / 100;
+}
+
+/**
+ * The looks with letters like in `look`, the one that was best at 100 percent: with everything in them, and then with less.
+ * `shrink` is for letters that get smaller than 1em, which is never too small to read.
+ */
+export function alike(looks, look, shrink = 1) {
+  const same = looks.filter((l) => l.size === look.size && !l.last);
+  const less = { size: look.size, plain: looks.at(-1).plain, lines: 2, last: true };
+  return [...same, { ...look, last: false }, less].map((l) => ({ ...l, size: Math.max(l.size * shrink, Math.min(l.size, 1)) }));
+}
+
+/**
+ * Lays out the rows of a list, and says how many of the `total` there's no room for. Gives what `choose` chose, and if it `fitted`.
+ * With `whole`, no word may break in two.
+ */
+function fit(list, more, total, looks, most, whole) {
   const rows = [...list.querySelectorAll("li")];
   const groups = [...list.querySelectorAll("section")];
   // Very long words may break at any size, or one of them would make all the others small.
@@ -246,6 +271,7 @@ function fit(list, more, total, looks, most) {
   };
   const fits = (look, columns, shown, strict) => {
     if (shown === rows.length && shown < total) return false;
+    if (whole && !strict) return false;
     if (shown * look.size * 1.25 > room * columns) return false; // never, so don't try
     lay(look, columns, shown, strict);
     if (list.scrollHeight > list.clientHeight + 1 || list.scrollWidth > list.clientWidth + 1) return false;
@@ -256,14 +282,16 @@ function fit(list, more, total, looks, most) {
   };
   list.style.setProperty("--air", "0em");
   const best = choose(rows.length, looks, most, fits);
+  let fitted = false;
   // What's left over goes between the rows.
   for (const air of [0.8, 0.6, 0.4, 0.2, 0]) {
     list.style.setProperty("--air", `${air}em`);
-    if (fits(best.look, best.columns, best.shown, best.strict)) break;
+    if ((fitted = fits(best.look, best.columns, best.shown, best.strict))) break;
   }
   lay(best.look, best.columns, best.shown, best.strict);
-  return best;
+  return { ...best, fitted: fitted && !best.forced };
 }
+const inside = (box) => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1;
 
 /**
  * How the rows can look, best first. Large letters are for items that then still fit on one line, with the face. A tile
@@ -314,20 +342,48 @@ function tile(el, frame) {
     say.hidden = false;
     list.hidden = more.hidden = true;
   };
+  /** Everything at 100 percent first. That decides how large the rows are, and then it all gets larger or smaller together. */
   const layOut = () => {
+    for (const name of ["--high", "--wide"]) box.style.removeProperty(name);
+    let first, em, room;
+    const at = (zoom) => {
+      box.style.setProperty("--zoom", zoom);
+      for (const [name, most] of Object.entries(room ?? {})) box.style.setProperty(name, `${(most / 100) * zoom}px`);
+      const now = parseFloat(getComputedStyle(box).fontSize);
+      em ??= now;
+      const done = place(zoom, zoom === 1 ? undefined : (looks) => alike(looks, first.look, em * zoom / now), first);
+      first ??= done;
+      return done.fitted && done.listed === first.listed && [box, title, more].every(inside);
+    };
+    at(1);
+    const chosen = frame.text ?? 1;
+    if (chosen === 1) return;
+    const { height, width } = getComputedStyle(say);
+    room = { "--high": parseFloat(height) || 0, "--wide": parseFloat(width) || 0 };
+    zoomFor(chosen, at);
+  };
+  /** Gives what `fit` gives, and if the rows are `listed`. `first` is what that was at 100 percent. */
+  const place = (zoom, pick = (looks) => looks, first = {}) => {
     const shown = state.items.filter((i) => !i.done || going.has(i.id)).length;
     box.classList.toggle("slim", cols < 4);
+    box.classList.remove("tight");
     if (title.scrollWidth > title.clientWidth) box.classList.add("slim"); // a small screen, or a wide font
-    if (!shown) return tell(icon("basket"), "Nothing to buy", "Tap to add something");
+    box.classList.toggle("tight", zoom > 1 && title.scrollWidth > title.clientWidth); // only the number, then
+    if (!shown) {
+      tell(icon("basket"), "Nothing to buy", "Tap to add something");
+      return { fitted: inside(say) };
+    }
     say.hidden = true;
     list.hidden = false;
     list.classList.toggle("few", shown < 3 && cols > 5); // on a wide row, the face is lost at the other end
     const high = box.clientHeight / Math.max(finger, 1.7 * parseFloat(getComputedStyle(box).fontSize));
-    // With room for only one or two of them, how many there are says more.
-    if (fit(list, more, shown, looksFor(frame, shown, high), Math.max(1, Math.floor(cols / 2.4))).shown >= Math.min(shown, 3)) return;
+    // With room for only one or two of them, how many there are says more, unless someone wants larger letters.
+    const best = fit(list, more, shown, pick(looksFor(frame, shown, high)), Math.max(1, Math.floor(cols / 2.4 / zoom)), first.strict);
+    if (best.shown >= Math.min(shown, first.listed ? 1 : 3)) return { ...best, listed: true };
     const number = make("b", {}, String(shown));
     number.style.setProperty("--digits", String(shown).length);
     tell(number, "to buy");
+    return { ...best, fitted: inside(say) };
   };
 
   /** What the list was laid out for. */

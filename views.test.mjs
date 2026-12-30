@@ -1,7 +1,7 @@
 // How the tile decides what fits. Run with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choose, groupsOf, looksFor } from "./views.js";
+import { alike, choose, groupsOf, looksFor, zoomFor } from "./views.js";
 
 /** A stand-in for measuring: rows as high as their letters, in columns of 10 wide. */
 const room = (high, wide, rowWide = 0) => (look, columns, shown, strict) =>
@@ -55,4 +55,24 @@ test("items are under their categories, then what's not sorted", () => {
   const items = [{ id: "1", cat: "b" }, { id: "2", cat: null }, { id: "3", cat: null, sorting: true }];
   assert.deepEqual(groupsOf({ cats, items }).map((g) => g.name), ["Bakery", "Sorting…", "Not sorted"]);
   assert.deepEqual(groupsOf({ cats, items: [items[1]] }).map((g) => g.name), [""]);
+});
+
+test("someone's text size is followed exactly when it's smaller, and as far as it fits when it's larger", () => {
+  const upTo = (most) => (zoom) => zoom <= most;
+  assert.equal(zoomFor(0.6, () => false), 0.6);
+  assert.equal(zoomFor(1.3, upTo(2)), 1.3);
+  assert.equal(zoomFor(1.6, upTo(1.27)), 1.25);
+  assert.equal(zoomFor(1.6, () => false), 1);
+  for (const most of [1, 1.12, 1.33, 1.6]) {
+    const all = [60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160].map((percent) => zoomFor(percent / 100, upTo(most)));
+    assert.deepEqual(all, all.toSorted((a, b) => a - b));
+  }
+});
+
+test("at another text size the letters stay in proportion, and only how many items are shown changes", () => {
+  const looks = looksFor({ cols: 6, rows: 4 }, 9, 7.6);
+  const others = alike(looks, looks[0]);
+  assert.ok(others.every((look) => look.size === looks[0].size) && others.filter((look) => look.last).length === 1 && others.at(-1).last);
+  // Where 1em is as small as it gets, larger letters shrink down to that and no further.
+  assert.deepEqual([3, 1, 0.9].map((size) => alike(looks, { size }, 0.5)[0].size), [1.5, 1, 0.9]);
 });
