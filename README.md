@@ -29,13 +29,17 @@ everything on it gets sorted as soon as there is one.
 
 ![The full page, by day and at night](docs/page.png)
 
+The same on a phone:
+
+![The full page on a phone, by day and at night](docs/phone.png)
+
 - **Add** one thing, or several with commas between. Something already on the list isn't added twice.
 - **Change** an item's words or its category with the pencil. Your choice is kept, and the AI follows your example.
 - **Categories** renames them and puts them in the order you walk through the shop. Give two the same name to put them
   together.
 - **Done shopping** ticks everything. Untick what you didn't get, and the rest is cleared.
 
-It goes back to the wall by itself after two minutes without a touch.
+On a shared screen the frame goes back to the wall by itself. On your own phone the list stays open while you shop.
 
 ## Who added it
 

@@ -1,7 +1,7 @@
 // How the tile decides what fits. Run with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alike, choose, groupsOf, looksFor, zoomFor } from "./views.js";
+import { alike, amongItems, choose, groupsOf, looksFor, zoomFor } from "./views.js";
 
 /** A stand-in for measuring: rows as high as their letters, in columns of 10 wide. */
 const room = (high, wide, rowWide = 0) => (look, columns, shown, strict) =>
@@ -75,4 +75,11 @@ test("at another text size the letters stay in proportion, and only how many ite
   assert.ok(others.every((look) => look.size === looks[0].size) && others.filter((look) => look.last).length === 1 && others.at(-1).last);
   // Where 1em is as small as it gets, larger letters shrink down to that and no further.
   assert.deepEqual([3, 1, 0.9].map((size) => alike(looks, { size }, 0.5)[0].size), [1.5, 1, 0.9]);
+});
+
+test("a tap counts as among the items only inside the tile, whatever the frame has around it", () => {
+  const at = (localName) => ({ localName }), tile = at("div"), around = [tile, at("div"), at("section"), at("body")];
+  assert.equal(amongItems([at("button"), at("header"), ...around], tile), false);
+  assert.equal(amongItems([...around], tile), false);
+  assert.equal(amongItems([at("svg"), at("button"), at("li"), at("ul"), at("section"), at("div"), ...around], tile), true);
 });

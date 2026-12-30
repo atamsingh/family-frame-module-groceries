@@ -65,7 +65,7 @@ const css = `
   }
 
   /* Sized in cells, like the tiles: 1em is 0.3 of one, and the top row is one cell. Only fingers need more. */
-  .page { --tap: 2.2em; container-type: inline-size; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .page { --tap: 2.2em; container-type: inline-size; height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   @media (pointer: coarse) { .page { font-size: max(1em, 16px); --tap: max(2.2em, 44px); } }
   /* The page may be glass, so nothing passes under the top: only what's below it scrolls. */
   .head { padding: .55em .9em; display: grid; gap: .5em; }
@@ -81,6 +81,11 @@ const css = `
   @container (min-width: 46em) { .words { display: inline; } .words + svg { display: none; } }
   @container (max-width: 45.99em) { .back, .tags { padding: 0; width: var(--tap); justify-content: center; } }
   @container (max-width: 35.99em) { h1 { font-size: 1em; padding: 0; } h1 .count { display: none; } .acts .btn:not(.tags) { padding: .3em .6em; } }
+  /* On a phone the title comes first: a button beside it that's too long for the rest gets two lines. */
+  @container (max-width: 24em) {
+    .top { grid-template-columns: auto minmax(min-content, 1fr) auto; column-gap: .35em; } .acts { gap: .35em; } h1 { white-space: normal; }
+    .acts .btn:not(.tags) { padding: .3em .45em; font-size: .9em; line-height: 1.1; text-align: center; justify-content: center; }
+  }
   .btn { min-height: var(--tap); padding: .3em .9em; border-radius: .6em; background: var(--field); font-weight: 600; display: inline-flex; align-items: center; gap: .45em; }
   .btn.main, .btn[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   .btn.bad { color: var(--danger); }
@@ -93,9 +98,9 @@ const css = `
   .page section { padding: .35em 0 .55em; }
   .page h2 { font-size: 1em; }
   .page li { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; border-bottom: 1px solid var(--line); }
-  .page li form { flex: 1; padding: .5em 0; }
+  .page li form { flex: 1; min-width: 0; padding: .5em 0; }
   .page li input { flex-basis: 100%; }
-  .chips { flex: 1 1 100%; align-items: center; } .chips .face { font-size: .9em; }
+  .chips { flex: 1 1 100%; min-width: 0; align-items: center; } .chips .btn { max-width: 100%; overflow-wrap: anywhere; } .chips .face { font-size: .9em; }
   .page .check { flex: 1; padding: .25em 0; min-height: var(--tap); align-items: center; }
   /* Under the item, so the name has the row to itself. */
   .was { flex: 1 1 100%; padding-left: 1.5em; min-height: var(--tap); display: flex; align-items: center; gap: .35em; color: var(--dim); font-size: .85em; } .was span { overflow-wrap: anywhere; } .was svg { width: 1.2em; height: 1.2em; }
@@ -308,6 +313,12 @@ export function looksFor({ cols, rows }, count, high) {
   return [...looks(plain), ...(few && !plain ? looks(true) : []), least, { ...least, last: true }];
 }
 
+/**
+ * Whether something among the items was tapped, going by the path of the tap: ticking has just replaced the box it was on. The
+ * path goes on into the frame's own page, so only what's inside the tile counts.
+ */
+export const amongItems = (path, tile) => path.slice(0, path.indexOf(tile)).some((at) => at.localName === "section");
+
 function tile(el, frame) {
   let latest = { items: [], cats: [] };
   let state = latest;
@@ -325,8 +336,8 @@ function tile(el, frame) {
   const finger = matchMedia("(pointer: coarse)").matches ? Math.min(44, Math.max(32, cell * 0.55)) : 0;
   const box = make("div", {
     className: `tile${rows < 3 ? " low" : ""}${cols < 4 ? " slim" : ""}${cols < 3 ? " narrow" : ""}`,
-    // Anywhere but among the items, where it was meant for one. The path, because ticking has just replaced the box that was tapped.
-    onclick: (e) => { if (!e.composedPath().some((at) => at.localName === "section")) frame.openFull(state.items.some((i) => !i.done) ? null : { add: true }); },
+    // Anywhere but among the items, where it was meant for one.
+    onclick: (e) => { if (!amongItems(e.composedPath(), box)) frame.openFull(state.items.some((i) => !i.done) ? null : { add: true }); },
   },
   make("header", {},
     title,
@@ -451,20 +462,19 @@ function tile(el, frame) {
 
 // ---- the full page
 
-/** Back to the wall after this long untouched, or longer with something half done. */
-const IDLE_MS = 2 * 60_000;
-const IDLE_BUSY_MS = 10 * 60_000;
+/** After this long it's someone else at the wall, who shouldn't find half of what was going on. Going back to the wall is up to the frame. */
+const FORGET_MS = 10 * 60_000;
 
 /**
  * What someone is in the middle of. Outside the page, because a keyboard opening can resize the screen, and then the frame
- * draws the page again. `mode` is the list, "bought" (checking what was) or "categories"; `edit` is one item or category.
+ * draws the page again. `at` is the last touch. `mode` is the list, "bought" (checking what was) or "categories"; `edit` is one item or category.
  */
-const nothing = () => ({ mode: "list", add: "", edit: null, got: null });
+const nothing = () => ({ mode: "list", add: "", edit: null, got: null, at: Date.now() });
 let doing = nothing();
 
 function page(el, frame) {
+  if (Date.now() - doing.at > FORGET_MS) doing = nothing();
   let state = { items: [], cats: [], people: [], problem: "" };
-  let idle;
   const title = make("h1");
   const back = make("button", { className: "btn back", "aria-label": "Back" }, icon("back"), make("span", { className: "words" }, "Back"));
   const buttons = make("div", { className: "acts" });
@@ -477,10 +487,7 @@ function page(el, frame) {
     doing = nothing();
     frame.close();
   };
-  const stir = () => {
-    clearTimeout(idle);
-    if (!frame.example) idle = setTimeout(leave, doing.add || doing.edit || doing.mode !== "list" ? IDLE_BUSY_MS : IDLE_MS);
-  };
+  const stir = () => { doing.at = Date.now(); };
   /** Does one thing, and says so if it didn't work. */
   const act = async (path, what) => {
     try {
@@ -657,7 +664,7 @@ function page(el, frame) {
     make("div", { className: "head" }, make("div", { className: "top" }, back, title, form, buttons), problem, note), body));
   if (doing.add || frame.opened?.add) add.focus();
   stir();
-  return { start: data.start, stop: () => clearTimeout(idle) };
+  return { start: data.start, stop: () => {} };
 }
 
 export async function mount(el, frame) {
