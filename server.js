@@ -273,6 +273,10 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
     if (!all.known.has(name) && all.known.has(right)) await know(all, name, all.known.get(right).cat, "ai");
   };
 
+  const tick = async (items, done) => {
+    for (const item of items) if (!!item.done !== !!done) await saveItem({ ...item, done: done ? Date.now() : null });
+  };
+
   const doing = {
     /** Puts a fixed typo back. */
     "/unfix": ({ id }) => change(async (all) => {
@@ -291,6 +295,7 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
       if (items.length + texts.length > MOST_ITEMS) throw new Sorry("That's a lot of groceries. Clear some first.");
       let at = Math.max(Date.now(), ...items.map((i) => i.at + 1));
       const mine = { by: all.family.has(by) ? by : null, go: tidy(go).slice(0, 40) || undefined };
+      const put = new Map(); // what became of each, for an assistant: { item, there }, where `there` is that it was on the list already
       for (const typed of texts) {
         const right = all.fixes.get(nameOf(typed));
         const words = right ? respell(typed, right) : typed;
@@ -303,8 +308,10 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
           : { id: crypto.randomUUID(), text: words, at: at++, done: null, ...mark, ...mine };
         items = [...items.filter((i) => i !== had), item];
         await saveItem(item);
+        put.set(item.id, { item, there: put.get(item.id)?.there ?? (!!had && !had.done) });
       }
       failed = 0;
+      return [...put.values()];
     }),
     /** Who added an item, and everything else in the same Add. By `go` for an answer that came after the items did. */
     "/by": ({ id, go, by }) => change(async (all) => {
@@ -335,11 +342,12 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
       }
     }),
     // Says what it should be, not "the other way", so pressing twice or on two screens is harmless.
-    "/done": ({ id, done }) => change(async (all) => {
-      const item = one(all.items, id, "item");
-      if (!!item.done !== !!done) await saveItem({ ...item, done: done ? Date.now() : null });
+    "/done": ({ id, done }) => change((all) => tick([one(all.items, id, "item")], done)),
+    "/remove": ({ ids }) => change(async (all) => {
+      const gone = all.items.filter((i) => Array.isArray(ids) && ids.includes(i.id));
+      await dropItems(gone);
+      return gone;
     }),
-    "/remove": ({ ids }) => change((all) => dropItems(all.items.filter((i) => Array.isArray(ids) && ids.includes(i.id)))),
     /** A new name. One that another category has puts the two together. */
     "/rename": ({ id, name }) => change(async (all) => {
       const cat = one(all.cats, id, "category");
@@ -357,10 +365,66 @@ Items to sort: ${JSON.stringify(names.map((item, i) => ({ number: i + 1, item })
     "/sort": async () => { failed = 0; },
   };
 
+  // ---- what assistants do: the same, with names in place of ids for people and categories
+
+  const NO_ITEM = "Nothing on the list has the id";
+  const forAssistant = ({ items, cats, people }) => items.map((i) => ({
+    id: i.id, text: i.text, done: !!i.done,
+    category: cats.find((c) => c.id === i.cat)?.name, // left out when there's none
+    added_by: people.find((p) => p.id === i.by)?.name,
+  }));
+  /** These, as they are now. */
+  const now = async (ids) => forAssistant(await state()).filter((i) => ids.includes(i.id));
+  /** What went wrong, in words an assistant can do something with. */
+  const act = (work) => async (input, by) => {
+    try {
+      return await work(input, by);
+    } catch (e) {
+      if (e instanceof Sorry) throw e;
+      console.error("groceries:", e);
+      throw new Error("Couldn't save that. Try again.");
+    }
+  };
+
+  const actions = {
+    list: act(async () => {
+      const s = await state();
+      return { items: forAssistant(s), categories: s.cats.map((c) => c.name) };
+    }),
+    add: act(async ({ items }, by) => {
+      const put = await doing["/add"]({ text: items.join("\n"), by: by?.person, go: crypto.randomUUID() });
+      go();
+      const pick = (there) => put.filter((p) => p.there === there).map(({ item }) => ({ id: item.id, text: item.text }));
+      return { added: pick(false), already_there: pick(true) };
+    }),
+    tick: act(async ({ ids, done }) => {
+      // All of them or none, so nobody has to find out which ones worked.
+      await change((all) => {
+        const lost = ids.find((id) => !all.items.some((i) => i.id === id));
+        if (lost !== undefined) throw new Sorry(`${NO_ITEM} "${lost}", so nothing was changed. Call groceries_list for what's there now.`);
+        return tick(all.items.filter((i) => ids.includes(i.id)), done);
+      });
+      return { items: await now(ids) };
+    }),
+    change: act(async ({ id, text, category }) => {
+      if (text === undefined && category === undefined) throw new Sorry("Say what to change: text, category or both.");
+      if (!(await read()).items.some((i) => i.id === id)) throw new Sorry(`${NO_ITEM} "${id}". Call groceries_list for what's there now.`);
+      await doing["/edit"]({ id, text, category: category === undefined ? undefined : { name: category } });
+      go();
+      return { item: (await now([id]))[0] };
+    }),
+    /** What's gone already is fine: asking twice does no harm. */
+    remove: act(async ({ ids }) => {
+      const gone = await doing["/remove"]({ ids });
+      return { removed: gone.map((i) => i.text), not_there: ids.filter((id) => !gone.some((i) => i.id === id)) };
+    }),
+  };
+
   // Something may have been waiting for a key, or for the app to wake up.
   go();
 
   return {
+    actions,
     stop() {
       stopped = true;
       clearTimeout(retry);

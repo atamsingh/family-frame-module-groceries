@@ -45,6 +45,17 @@ Once your family is in Settings, under Family, a small face shows who added each
 - With only one person in the family there are no faces. If someone joins, they appear, also on what's there already.
 - Someone who leaves the family takes their face with them. Their items stay.
 
+## Ask an assistant
+
+You can also just ask Claude, or another assistant. Connect it first, in Settings, under Assistants. Then say things like:
+
+- "Add milk, eggs and bread."
+- "What do we still need?"
+- "We've got everything but the bread."
+
+It can see the list, add, tick off, change and remove. What it adds gets your face, and gets sorted like the rest. The
+wall shows it within seconds.
+
 ## The AI
 
 Each new item is asked about once. The answer is saved for good, also after you've bought it, and "2 Milk" counts as
@@ -68,8 +79,8 @@ Colours and fonts come from the frame's theme.
 
 ## Change it
 
-There's no build step: `views.js` draws, `server.js` keeps the list and asks. `node --test` checks the server half with a
-pretend AI and family. To redo the pictures, run this in a copy of the Family Frame repo:
+There's no build step: `views.js` draws, `server.js` keeps the list and asks. `node --test` checks the server half and
+what assistants can do, with a pretend AI and family. To redo the pictures, run this in a copy of the Family Frame repo:
 
 ```bash
 npm run pictures -- ../family-frame-module-groceries
