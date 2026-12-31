@@ -96,3 +96,7 @@ npm run pictures -- ../family-frame-module-groceries
 
 To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like
 `v1.3.0`.
+
+## Licence
+
+[MIT](LICENSE).
