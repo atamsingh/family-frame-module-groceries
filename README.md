@@ -21,9 +21,9 @@ everything on it gets sorted as soon as there is one.
 - **Tap an item** to tick it off. It stays for four seconds after your last tap, so rows don't move while you're ticking.
   Tap again to undo.
 - **Tap +** to add something, or the heading for the full page.
-- **Any size works**, from 2x2 to 12x12. The letters are as large as fits, in as many columns as that takes. When not
-  everything fits it says how many more there are: tap that to see them. A low tile leaves out the categories, and a very
-  small one only says how many things there are to buy. **Text size**, under Arrange the wall, makes it all smaller or larger.
+- **Any size works**, from 2x2 to 12x12. A long list goes in columns, in calm letters, and a short one gets larger ones. When not
+  everything fits it says how many more there are: tap that to see them. Faces go first where there's no room, and then the
+  categories. A very small tile only says how many things there are to buy. **Text size**, under Arrange the wall, makes it all smaller or larger.
 
 ## The full page
 
