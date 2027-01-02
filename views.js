@@ -590,7 +590,7 @@ function page(el, frame) {
       return {
         buttons: [
           state.cats.length > 0 && make("button", { className: "btn tags", title: "Categories", "aria-label": "Categories", onclick: () => go({ mode: "categories" }) }, make("span", { className: "words" }, "Categories"), icon("tags")),
-          state.items.length > 0 && make("button", { className: "btn", onclick: () => go({ mode: "bought", got: new Set(state.items.map((i) => i.id)) }) }, "Done shopping"),
+          state.items.length > 0 && make("button", { className: "btn", onclick: () => go({ mode: "bought", some: ticked.length > 0, got: new Set((ticked.length ? ticked : open).map((i) => i.id)) }) }, "Done shopping"),
         ],
         rows: [
           open.length ? make("div", { className: "groups" }, ...sections({ ...state, items: open }, itemRow)) : make("p", { className: "none" }, ticked.length ? "Everything's ticked off." : "Nothing to buy yet."),
@@ -598,7 +598,7 @@ function page(el, frame) {
         ],
       };
     },
-    // Everything starts as bought, because usually it was. Something added meanwhile isn't.
+    // What's in the basket starts as bought. With an empty basket that's everything, because usually it was. Something added meanwhile isn't.
     bought() {
       const { got } = doing;
       const bought = state.items.filter((i) => got.has(i.id));
@@ -606,7 +606,7 @@ function page(el, frame) {
       return {
         buttons: [make("button", { className: "btn main", disabled: !bought.length, onclick: async () => { if (await act("remove", { ids: bought.map((i) => i.id) })) go({ mode: "list" }); } }, `Clear ${bought.length}`)],
         rows: [
-          make("p", { className: "note" }, "Untick what you didn't get. It stays on the list."),
+          make("p", { className: "note" }, doing.some ? "This is what you ticked off. Tick anything else you got. The rest stays on the list." : "Untick what you didn't get. It stays on the list."),
           make("div", { className: "groups" }, ...sections(state, (i) => make("li", { "data-id": i.id }, check(i.text, got.has(i.id), () => { got.has(i.id) ? got.delete(i.id) : got.add(i.id); draw(); stir(); })))),
         ],
       };

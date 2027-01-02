@@ -37,7 +37,8 @@ The same on a phone:
 - **Change** an item's words or its category with the pencil. Your choice is kept, and the AI follows your example.
 - **Categories** renames them and puts them in the order you walk through the shop. Give two the same name to put them
   together.
-- **Done shopping** ticks everything. Untick what you didn't get, and the rest is cleared.
+- **Done shopping** clears what you ticked off while you were in the shop, and the rest stays on the list. If you ticked nothing off, everything
+  starts as bought: untick what you didn't get.
 
 On a shared screen the frame goes back to the wall by itself. On your own phone the list stays open while you shop.
 
